@@ -549,7 +549,7 @@ def balkan_call(src, number, sound):
         now = datetime.datetime.now()
         if now.weekday() >= 5 or not (9 <= now.hour < 18):
             print("[balkan] out of working hours - voicemail")
-            play_call(src, "phone-voicemail.wav", sound)
+            play_call(src, "phone-bg-voicemail.wav" if lang == "bg" else "phone-voicemail.wav", sound)
             play_call(src, F("not-available"), sound)
             play_call(src, F("out-hours"), sound)
             return end_call(goodbye=False)
