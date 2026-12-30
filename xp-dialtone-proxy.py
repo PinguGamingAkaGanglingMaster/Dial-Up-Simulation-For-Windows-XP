@@ -456,7 +456,11 @@ def play_call(src, fname, sound=True, allow_keys=""):
             stop_sound(); return ("hangup", None)
         for ch in pending.decode("ascii", "ignore"):
             if ch in allow_keys:
-                stop_sound(); return ("key", ch)
+                stop_sound()
+                if sound and os.path.isfile(_here("phone-keypad.wav")):
+                    play(_here("phone-keypad.wav"))
+                    time.sleep(0.3)
+                return ("key", ch)
         pending = b""
     return ("done", None)
 
@@ -474,6 +478,9 @@ def wait_key(src, seconds, allow_keys):
             return ("hangup", None)
         for ch in chunk.decode("ascii", "ignore"):
             if ch in allow_keys:
+                if os.path.isfile(_here("phone-keypad.wav")):
+                    play(_here("phone-keypad.wav"))
+                    time.sleep(0.3)
                 return ("key", ch)
     return ("timeout", None)
 
@@ -585,7 +592,7 @@ def balkan_call(src, number, sound):
                     try: src.sendall(ch)
                     except OSError: return "closed", ""
                     # single digit with nothing else typed = keypad press
-                    if len(buf) == 1 and buf.decode("ascii", "ignore") in "1234560":
+                    if len(buf) == 1 and buf.decode("ascii", "ignore") in "12345670":
                         # give a moment: if more chars come it's a typed line
                         ready2, _, _ = select.select([src], [], [], 0.6)
                         if not ready2:
@@ -610,9 +617,9 @@ def balkan_call(src, number, sound):
             return "unknown"
         agent_no = random.randint(1, 10)
         print(f"[balkan] agent {agent_no} picked up ({lang})")
-        st, key = play_call(src, F(f"agent-hello-{agent_no}"), sound, allow_keys="1234560")
+        st, key = play_call(src, F(f"agent-hello-{agent_no}"), sound, allow_keys="12345670")
         if st == "done":
-            st, key = play_call(src, F("agent-menu"), sound, allow_keys="1234560")
+            st, key = play_call(src, F("agent-menu"), sound, allow_keys="12345670")
         try:
             src.sendall(b"\r\n[Balkan Online chat] Type your question and press Enter, or press 1-6 / 0.\r\n> ")
         except OSError:
@@ -627,7 +634,7 @@ def balkan_call(src, number, sound):
                     if topic == "bye":
                         return end_call()
                     if topic in ("agent-1", "agent-2", "agent-3", "agent-4"):
-                        st, key = play_call(src, F(topic), sound, allow_keys="1234560")
+                        st, key = play_call(src, F(topic), sound, allow_keys="12345670")
                     elif topic == "thanks":
                         try: src.sendall(b"Agent: You are welcome! Anything else?\r\n> ")
                         except OSError: return False
@@ -650,21 +657,26 @@ def balkan_call(src, number, sound):
             if st == "timeout" or key == "0":
                 return end_call()
             if key in "1234":
-                st, key = play_call(src, F(f"agent-{key}"), sound, allow_keys="1234560")
+                st, key = play_call(src, F(f"agent-{key}"), sound, allow_keys="12345670")
                 if st == "done":
-                    st, key = play_call(src, F("agent-again"), sound, allow_keys="1234560")
+                    st, key = play_call(src, F("agent-again"), sound, allow_keys="12345670")
             elif key == "5":
                 play_call(src, "phone-transfer-bg.wav", sound)
                 play_call(src, "phone-waiting-tone-10.wav", sound)
-                st, key = play_call(src, "phone-bg-specialist.wav", sound, allow_keys="1234560")
+                st, key = play_call(src, "phone-bg-specialist.wav", sound, allow_keys="12345670")
                 if st == "done":
-                    st, key = play_call(src, F("agent-again"), sound, allow_keys="1234560")
+                    st, key = play_call(src, F("agent-again"), sound, allow_keys="12345670")
+            elif key == "7":
+                try: src.sendall(b"\r\n[Balkan Online chat] Type your question and press Enter.\r\n> ")
+                except OSError: return False
+                st, key = "chat", ""
+                continue
             elif key == "6":
                 play_call(src, "phone-transfer-en.wav", sound)
                 play_call(src, "phone-waiting-tone-10.wav", sound)
-                st, key = play_call(src, "phone-en-specialist.wav", sound, allow_keys="1234560")
+                st, key = play_call(src, "phone-en-specialist.wav", sound, allow_keys="12345670")
                 if st == "done":
-                    st, key = play_call(src, F("agent-again"), sound, allow_keys="1234560")
+                    st, key = play_call(src, F("agent-again"), sound, allow_keys="12345670")
     # Answer first so XP leaves 'waiting for answer' and keypad can work.
     try: src.sendall(b"\r\nCONNECT 56000\r\n")
     except OSError: return False
@@ -753,6 +765,7 @@ def voice_call(src, number, sound):
         if saved:
             print(f"[answering] message saved: {os.path.basename(saved)}; dial 701 to play it")
             play_call(src, "phone-700-saved.wav", sound)
+        play_call(src, "phone-busy-tone.wav", sound)
         try: src.sendall(b"\r\nNO CARRIER\r\n")
         except OSError: return False
         return True
@@ -775,6 +788,7 @@ def voice_call(src, number, sound):
                         stop_sound(); return False
                     if b"ATH" in chunk.upper() or b"+++" in chunk.upper():
                         stop_sound(); break
+        play_call(src, "phone-busy-tone.wav", sound)
         try: src.sendall(b"\r\nNO CARRIER\r\n")
         except OSError: return False
         return True
@@ -960,7 +974,7 @@ def pump(src, dst, watch_dial, sound, profile="generic", state=None):
                         number = number[1:]
                     print(f"[dial] XP is dialling {raw.strip() or '(no number)'}"
                           + (f" -> {number}" if number != raw.strip() else ""))
-                    if number in ("700", "701", "800", "801", "802", "810", "811", "812"):
+                    if number in ("700", "701", "800", "801", "802", "810", "811", "812", "20053"):
                         print(f"[voice] {number} -> {PHONE_BOOK[number][0]}")
                         if not voice_call(src, number, sound):
                             return
@@ -987,6 +1001,19 @@ def pump(src, dst, watch_dial, sound, profile="generic", state=None):
                                 src.sendall(b"\r\nNO CARRIER\r\n")
                             except OSError:
                                 pass
+                            continue
+                        if number not in PHONE_BOOK and sound:
+                            play(chosen)
+                            time.sleep(sound_duration(chosen) + 0.3)
+                            bg_unknown = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "phone-bg-unknown.wav")
+                            if _os.path.isfile(bg_unknown):
+                                play(bg_unknown)
+                                time.sleep(sound_duration(bg_unknown) + 0.3)
+                            play(_here("phone-busy-tone.wav"))
+                            time.sleep(2)
+                            state["dialled"] = False
+                            try: src.sendall(b"\r\nNO CARRIER\r\n")
+                            except OSError: pass
                             continue
                         if sound:
                             threading.Thread(
@@ -1024,6 +1051,9 @@ def pump(src, dst, watch_dial, sound, profile="generic", state=None):
                         state["escaped"] = False
                         if not cancelled:
                             queued = pending
+                            if sound:
+                                play(_here("phone-busy-tone.wav"))
+                                time.sleep(2.5)
                             try:
                                 src.sendall(b"\r\nNO CARRIER\r\n")
                             except OSError:
